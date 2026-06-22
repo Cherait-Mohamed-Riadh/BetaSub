@@ -27,5 +27,10 @@ class Config:
     def get_api_key(self, source_name: str) -> str:
         """
         Retrieves the API key for a given source, if available.
+        Checks Environment Variables first (e.g., SHODAN_API_KEY), then the config file.
         """
+        env_key = f"{source_name.upper()}_API_KEY"
+        if env_key in os.environ:
+            return os.environ[env_key]
+            
         return self.api_keys.get(source_name, None)

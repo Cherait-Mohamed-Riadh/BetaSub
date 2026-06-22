@@ -1,0 +1,18 @@
+id: exposed-git-config
+info:
+  name: Exposed .git/config
+  author: BetaSub
+  severity: high
+  description: Searches for an exposed .git repository configuration file.
+requests:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.git/config"
+    matchers:
+      - type: word
+        words:
+          - "[core]"
+          - "repositoryformatversion"
+      - type: status
+        status:
+          - 200

@@ -1,0 +1,11 @@
+name: "crtsh-yaml"
+description: "Certificate Transparency logs from crt.sh"
+request:
+  method: "GET"
+  url: "https://crt.sh/?q=%.{{domain}}&output=json"
+  headers:
+    User-Agent: "BetaSub-Enterprise-Engine"
+    Accept: "application/json"
+extraction:
+  # A regex to match any subdomains of the target domain in the response body
+  regex: "([a-zA-Z0-9\\*\\.-]+\\.[a-zA-Z0-9\\-]+)"

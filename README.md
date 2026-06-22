@@ -1,7 +1,7 @@
 <div align="center">
-  <h1>BetaSub v3.0</h1>
-  <p><b>Advanced Asynchronous Passive Subdomain Enumeration, Active Brute-Forcing & DNS Validation Framework</b></p>
-  <p><i>Developed for Red Teams, Penetration Testers, and Bug Bounty Hunters</i></p>
+  <h1>BetaSub v4.0 Enterprise Edition</h1>
+  <p><b>Advanced Asynchronous Passive Subdomain Enumeration, Active Brute-Forcing & Comprehensive Attack Surface Management Framework</b></p>
+  <p><i>Developed for Red Teams, Penetration Testers, and Enterprise Security Auditing</i></p>
 
   [![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
   [![License](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
@@ -20,13 +20,15 @@
 
 - **Blazing Fast (Asynchronous Engine):** Powered by `asyncio` and `aiohttp`, BetaSub resolves and fetches data at unprecedented speeds, making over 500+ concurrent network requests without breaking a sweat.
 - **Massive OSINT Intelligence:** Aggregates intelligence from 11+ Free and Premium APIs including `Shodan`, `VirusTotal`, `ProjectDiscovery Chaos`, `BufferOver`, `crt.sh`, `HackerTarget`, `AlienVault OTX`, `CertSpotter`, `URLScan`, `Anubis`, `SecurityTrails` and `WaybackMachine`.
-- **Active Dictionary Brute-Forcing:** Discovers completely hidden, unindexed internal environments (`dev`, `staging`, `api`) using an optimized concurrent dictionary resolution engine.
-- **Active Mutation Discovery:** Includes a permutation engine that generates candidate subdomains based on passively discovered results, drastically multiplying the discovery yield.
-- **Advanced Wildcard DNS Filtering:** Dynamically maps and filters wildcard (catch-all) DNS records to guarantee virtually zero false positives in your final results.
-- **Vulnerability Scanner (Subdomain Takeover):** Scans all discovered subdomains against a local database to detect highly critical **Subdomain Takeover vulnerabilities** (AWS S3, GitHub Pages, Heroku, etc.).
-- **Continuous Monitoring & Webhooks:** Integrates natively with **Slack** and **Discord** to send automated notifications when scans complete—perfect for continuous CI/CD or Bug Bounty monitoring pipelines.
-- **Live HTTP Probing:** Built-in prober acts like `httpx` to actively connect to resolved subdomains, retrieving the **HTTP Status Code** and **Page Title**.
-- **Beautiful & Clean UI:** Say goodbye to messy terminal outputs. BetaSub uses the `rich` library to provide live, dynamic progress bars and beautifully colored result tables.
+- **Distributed Master/Worker Architecture:** Scale your scans infinitely by running a Master Node and multiple Worker Nodes across different environments.
+- **Wayback URL Extraction & JS Secrets Scanning:** Automatically crawls the Wayback Machine for historic URLs and actively scans JavaScript files to uncover exposed API Keys and Secrets.
+- **DNS Email Security Auditing:** Performs automated checks for DMARC and SPF misconfigurations to identify Domain Anti-Spoofing vulnerabilities.
+- **Native Vulnerability Scanning Engine:** Executes targeted YAML-based template scans against active targets to identify zero-days, misconfigurations, and known CVEs.
+- **Subdomain Takeover Detection:** Scans all discovered subdomains against a local database to detect highly critical **Subdomain Takeover vulnerabilities** (AWS S3, GitHub Pages, Heroku, etc.).
+- **Interactive Enterprise HTML Reporting:** Generates premium, dark-mode, client-ready interactive HTML reports containing Chart.js graphs, advanced tables with filtering, and vulnerability summaries.
+- **Continuous Monitoring & Webhooks (SIEM Ready):** Natively integrates with **Slack**, **Discord**, and enterprise **SIEMs** to send automated JSON notifications with full scan telemetry.
+- **Live HTTP Probing & Missing Headers Check:** Built-in prober acts like `httpx` to actively connect to resolved subdomains, retrieving the **HTTP Status Code**, **Page Title**, and identifying **Missing Security Headers** (CSP, HSTS, X-Frame-Options).
+- **Professional Enterprise UI:** Clean, emoji-free, dynamic terminal outputs powered by the `rich` library for an optimal professional experience.
 
 ---
 
@@ -99,9 +101,18 @@ python -m betasub.cli -d target.com --bruteforce --mutate --probe --notify
 
 ### Example Commands
 
-**Aggressive Scan with Bruteforce, HTTP Probing & Notifications:**
+**Aggressive Enterprise Scan with Bruteforce, HTTP Probing & Full Extraction:**
 ```bash
-python -m betasub.cli -d example.com --bruteforce --probe --notify
+python -m betasub.cli -d example.com --bruteforce --probe --extract --takeover --vuln --report-html report.html
+```
+
+**Distributed Scanning (Run a Master and submit from a Worker):**
+```bash
+# On Master Server (Runs Web GUI and Listens for Workers)
+python -m betasub.cli --master --web-port 8000
+
+# On Worker Node
+python -m betasub.cli -d example.com --worker http://master_ip:8000
 ```
 
 **Massive Scale Scan with 1000 concurrent threads, saved to JSON:**

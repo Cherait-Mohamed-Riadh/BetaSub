@@ -3,8 +3,8 @@ import logging
 import random
 import string
 from typing import Dict, List, Set, Optional
-import dns.resolver
-import dns.exception
+import aiodns
+import pycares
 
 import os
 
@@ -12,18 +12,20 @@ logger = logging.getLogger("betasub")
 
 class SubdomainResolver:
     """
-    Validates subdomains using asynchronous thread pool wrapping sync DNS resolution.
+    Validates subdomains using pure asynchronous DNS resolution (aiodns/c-ares).
+    Designed to work as a worker in a Producer-Consumer pipeline.
     """
 
     def __init__(self, threads: int = 500, timeout: float = 3.0, resolvers_file: str = None):
         self.concurrency = threads
         self.timeout = timeout
-        self.wildcard_ips: Set[str] = set()
         
-        # Configure the global resolver
-        self.resolver = dns.resolver.Resolver()
-        self.resolver.timeout = timeout
-        self.resolver.lifetime = timeout
+        # Depth-aware wildcard mappings. Dict[domain_level, Set[IPs]]
+        self.wildcards: Dict[str, Set[str]] = {}
+        self.wildcard_lock = asyncio.Lock()
+        
+        # Configure aiodns resolver
+        self.resolver = aiodns.DNSResolver(timeout=timeout, tries=2)
         
         if resolvers_file and os.path.exists(resolvers_file):
             try:
@@ -35,81 +37,135 @@ class SubdomainResolver:
             except Exception as e:
                 logger.error(f"Failed to load resolvers file {resolvers_file}: {e}")
 
-    def _sync_resolve(self, domain: str) -> Optional[List[str]]:
+    async def _query_record(self, domain: str, qtype: str) -> List[str]:
+        """Helper to query a specific record type."""
         try:
-            answers = self.resolver.resolve(domain, 'A')
-            return [rdata.to_text() for rdata in answers]
-        except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer, dns.exception.DNSException):
-            return None
+            answers = await self.resolver.query(domain, qtype)
+            if qtype == 'A':
+                return [rdata.host for rdata in answers]
+            elif qtype == 'CNAME':
+                return [answers.cname]
+        except (aiodns.error.DNSError, Exception):
+            pass
+        return []
 
-    async def _detect_wildcard(self, domain: str):
+    async def _get_wildcard_for_level(self, level_domain: str) -> Set[str]:
         """
-        Detect wildcard DNS by resolving multiple non-existent subdomains.
+        Check and cache wildcard IPs for a specific level (e.g., dev.example.com).
         """
-        # Test multiple random subdomains to build a reliable wildcard IP set
+        async with self.wildcard_lock:
+            if level_domain in self.wildcards:
+                return self.wildcards[level_domain]
+            
+            # Not cached, need to resolve it
+            # To avoid multiple workers resolving the same wildcard level concurrently,
+            # we initialized it to an empty set.
+            self.wildcards[level_domain] = set()
+
+        # Test multiple random subdomains at this level
+        level_wildcard_ips = set()
         for _ in range(3):
             random_sub = ''.join(random.choices(string.ascii_lowercase + string.digits, k=15))
-            test_domain = f"{random_sub}.{domain}"
-            logger.debug(f"Testing wildcard DNS with {test_domain}")
-            
-            ips = await asyncio.to_thread(self._sync_resolve, test_domain)
+            test_domain = f"{random_sub}.{level_domain}"
+            ips = await self._query_record(test_domain, 'A')
             if ips:
-                self.wildcard_ips.update(ips)
-                
-        if self.wildcard_ips:
-            logger.warning(f"Wildcard DNS detected! IPs: {self.wildcard_ips}")
-        else:
-            logger.debug("No wildcard DNS detected.")
+                level_wildcard_ips.update(ips)
 
-    async def _resolve_single(self, subdomain: str, semaphore: asyncio.Semaphore, progress_callback) -> tuple:
+        async with self.wildcard_lock:
+            self.wildcards[level_domain] = level_wildcard_ips
+            if level_wildcard_ips:
+                logger.debug(f"Wildcard detected at *.{level_domain} -> {level_wildcard_ips}")
+
+        return level_wildcard_ips
+
+    def _get_parent_levels(self, subdomain: str, base_domain: str) -> List[str]:
         """
-        Resolve A and CNAME records for a single subdomain asynchronously.
+        Extract parent domain levels to check for wildcards.
+        For api.dev.example.com (base: example.com), returns ['dev.example.com', 'example.com']
         """
-        async with semaphore:
-            ips = []
-            cnames = []
-            try:
-                # Run the synchronous DNS query in a thread pool
-                answers = await asyncio.to_thread(self.resolver.resolve, subdomain, 'A')
-                ips = [rdata.address for rdata in answers]
-            except Exception:
-                pass
+        sub_part = subdomain.replace(base_domain, "").strip(".")
+        if not sub_part:
+            return [base_domain]
+            
+        parts = sub_part.split(".")
+        levels = []
+        for i in range(len(parts)):
+            level = ".".join(parts[i:]) + "." + base_domain
+            levels.append(level)
+        levels.append(base_domain)
+        return levels
+
+    async def resolve_worker(self, in_queue: asyncio.Queue, out_queue: asyncio.Queue, base_domain: str, progress_callback=None):
+        """
+        Worker that reads subdomains from in_queue, resolves them, checks wildcards,
+        and places valid ones into out_queue.
+        """
+        while True:
+            subdomain = await in_queue.get()
+            if subdomain is None: # Sentinel value to shutdown
+                in_queue.task_done()
+                break
+
+            # Resolve A and CNAME concurrently
+            a_task = asyncio.create_task(self._query_record(subdomain, 'A'))
+            cname_task = asyncio.create_task(self._query_record(subdomain, 'CNAME'))
+            
+            ips, cnames = await asyncio.gather(a_task, cname_task)
+
+            if ips:
+                # Check against wildcards at all parent levels
+                is_wildcard = False
+                parent_levels = self._get_parent_levels(subdomain, base_domain)
                 
-            try:
-                cname_answers = await asyncio.to_thread(self.resolver.resolve, subdomain, 'CNAME')
-                cnames = [str(rdata.target) for rdata in cname_answers]
-            except Exception:
-                pass
+                for level in parent_levels:
+                    wildcard_ips = await self._get_wildcard_for_level(level)
+                    # If any of the resolved IPs matches the wildcard IPs for this level
+                    if any(ip in wildcard_ips for ip in ips):
+                        is_wildcard = True
+                        break
                 
+                if not is_wildcard:
+                    # Valid subdomain
+                    await out_queue.put({
+                        "subdomain": subdomain,
+                        "ips": ips,
+                        "cnames": cnames
+                    })
+
             if progress_callback:
                 progress_callback()
-                
-            valid_ips = [ip for ip in ips if ip not in self.wildcard_ips]
-            return subdomain, valid_ips, cnames
+
+            in_queue.task_done()
 
     async def resolve_all(self, subdomains: Set[str], domain: str, progress_callback=None) -> Dict[str, dict]:
         """
-        Concurrently resolve multiple subdomains.
-        Returns Dict[subdomain, {"ips": [...], "cnames": [...]}]
+        Legacy batch method maintained for backward compatibility.
         """
-        results: Dict[str, dict] = {}
         if not subdomains:
-            return results
+            return {}
 
-        logger.info(f"Resolving {len(subdomains)} subdomains using {self.concurrency} concurrent queries...")
-
-        await self._detect_wildcard(domain)
-
-        semaphore = asyncio.Semaphore(self.concurrency)
-        tasks = []
-
+        logger.info(f"Resolving {len(subdomains)} subdomains using {self.concurrency} concurrent aiodns queries...")
+        
+        in_queue = asyncio.Queue()
+        out_queue = asyncio.Queue()
+        
         for sub in subdomains:
-            tasks.append(self._resolve_single(sub, semaphore, progress_callback))
+            in_queue.put_nowait(sub)
+            
+        # Add sentinels
+        for _ in range(self.concurrency):
+            in_queue.put_nowait(None)
 
-        resolved_results = await asyncio.gather(*tasks)
-
-        for subdomain, ips, cnames in resolved_results:
-            if ips: # Only keep if it has active A records
-                results[subdomain] = {"ips": ips, "cnames": cnames}
-
+        workers = [
+            asyncio.create_task(self.resolve_worker(in_queue, out_queue, domain, progress_callback))
+            for _ in range(self.concurrency)
+        ]
+        
+        await asyncio.gather(*workers)
+        
+        results = {}
+        while not out_queue.empty():
+            item = out_queue.get_nowait()
+            results[item["subdomain"]] = {"ips": item["ips"], "cnames": item["cnames"]}
+            
         return results
