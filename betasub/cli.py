@@ -14,8 +14,10 @@ from rich.logging import RichHandler
 from betasub.enumerator import SubdomainEnumerator
 from betasub.resolver import SubdomainResolver
 from betasub.mutator import PermutationEngine
+from betasub.bruteforce import BruteForceEngine
 from betasub.prober import HttpProber
 from betasub.takeover import TakeoverEngine
+from betasub.webhooks import Notifier
 
 console = Console()
 
@@ -94,6 +96,14 @@ async def async_main(args):
         discovered.update(mutated)
         console.print(f"[bold green][+] Mutated total candidate subdomains to resolve: {len(discovered)}[/bold green]")
 
+    if args.bruteforce:
+        console.print("[bold cyan][*] Running Active Dictionary Brute Forcing...[/bold cyan]")
+        bf_engine = BruteForceEngine(wordlist_path=args.wordlist)
+        bf_engine.load_words()
+        bf_candidates = bf_engine.generate(target_domain)
+        discovered.update(bf_candidates)
+        console.print(f"[bold green][+] Total candidate subdomains including bruteforce: {len(discovered)}[/bold green]")
+
 
     resolved_data = {}
     if not args.no_resolve:
@@ -154,6 +164,17 @@ async def async_main(args):
                 console.print(f"[bold red][!] Found {len(takeover_data)} POTENTIAL SUBDOMAIN TAKEOVERS![/bold red]")
             else:
                 console.print("[bold green][+] No subdomain takeovers detected.[/bold green]")
+
+    # Notifications
+    if args.notify:
+        notifier = Notifier(config_path=args.config)
+        msg = f"🔍 **BetaSub Scan Completed** for `{target_domain}`\n"
+        msg += f"✅ Discovered: **{len(discovered)}** subdomains\n"
+        msg += f"🌐 Active/Resolved: **{len(resolved_data)}** subdomains"
+        if args.takeover and takeover_data:
+            msg += f"\n🚨 Potential Takeovers: **{len(takeover_data)}**"
+        
+        await notifier.send_notification(msg)
 
     # Export Takeover JSON explicitly if requested
     if args.takeover and takeover_data:
@@ -249,8 +270,11 @@ def main():
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose debug logging")
     parser.add_argument("--no-resolve", action="store_true", help="Skip DNS validation / resolution of discovered subdomains")
     parser.add_argument("--mutate", action="store_true", help="Enable Permutation Engine to generate and discover hidden subdomains")
+    parser.add_argument("--bruteforce", action="store_true", help="Enable Active Dictionary Brute Forcing")
+    parser.add_argument("-w", "--wordlist", help="Path to custom wordlist for brute forcing", default="wordlists/subdomains.txt")
     parser.add_argument("--probe", action="store_true", help="Enable HTTP Probing to check for live web servers (Status Code and Title)")
     parser.add_argument("--takeover", action="store_true", help="Enable Subdomain Takeover Vulnerability Engine")
+    parser.add_argument("--notify", action="store_true", help="Send completion notification via configured webhooks (Slack/Discord)")
 
     args = parser.parse_args()
 

@@ -11,3 +11,12 @@ api_keys:
   
   # Chaos by ProjectDiscovery requires an API key
   chaos: "YOUR_API_KEY_HERE"
+  
+  # VirusTotal requires an API key
+  virustotal: "YOUR_API_KEY_HERE"
+  
+  # Discord Webhook URL for notifications
+  discord_webhook: "YOUR_DISCORD_WEBHOOK_URL_HERE"
+  
+  # Slack Webhook URL for notifications
+  slack_webhook: "YOUR_SLACK_WEBHOOK_URL_HERE"

@@ -12,6 +12,10 @@ from betasub.sources.urlscan import URLScanSource
 from betasub.sources.wayback import WaybackSource
 from betasub.sources.anubis import AnubisSource
 from betasub.sources.securitytrails import SecurityTrailsSource
+from betasub.sources.shodan import ShodanSource
+from betasub.sources.virustotal import VirusTotalSource
+from betasub.sources.chaos import ChaosSource
+from betasub.sources.bufferover import BufferOverSource
 
 logger = logging.getLogger("betasub")
 
@@ -31,13 +35,26 @@ class SubdomainEnumerator:
             CertSpotterSource(),
             URLScanSource(),
             AnubisSource(),
-            WaybackSource()
+            WaybackSource(),
+            BufferOverSource()
         ]
         
         # Instantiate premium sources
         st_key = self.config.get_api_key("securitytrails")
         if st_key:
             self.sources.append(SecurityTrailsSource(st_key))
+            
+        shodan_key = self.config.get_api_key("shodan")
+        if shodan_key:
+            self.sources.append(ShodanSource(shodan_key))
+            
+        vt_key = self.config.get_api_key("virustotal")
+        if vt_key:
+            self.sources.append(VirusTotalSource(vt_key))
+            
+        chaos_key = self.config.get_api_key("chaos")
+        if chaos_key:
+            self.sources.append(ChaosSource(chaos_key))
 
     async def enumerate(self, domain: str, progress_callback=None) -> Set[str]:
         """

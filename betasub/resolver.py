@@ -44,15 +44,19 @@ class SubdomainResolver:
 
     async def _detect_wildcard(self, domain: str):
         """
-        Detect wildcard DNS by resolving a non-existent subdomain.
+        Detect wildcard DNS by resolving multiple non-existent subdomains.
         """
-        random_sub = ''.join(random.choices(string.ascii_lowercase + string.digits, k=12))
-        test_domain = f"{random_sub}.{domain}"
-        logger.debug(f"Testing wildcard DNS with {test_domain}")
-        
-        ips = await asyncio.to_thread(self._sync_resolve, test_domain)
-        if ips:
-            self.wildcard_ips.update(ips)
+        # Test multiple random subdomains to build a reliable wildcard IP set
+        for _ in range(3):
+            random_sub = ''.join(random.choices(string.ascii_lowercase + string.digits, k=15))
+            test_domain = f"{random_sub}.{domain}"
+            logger.debug(f"Testing wildcard DNS with {test_domain}")
+            
+            ips = await asyncio.to_thread(self._sync_resolve, test_domain)
+            if ips:
+                self.wildcard_ips.update(ips)
+                
+        if self.wildcard_ips:
             logger.warning(f"Wildcard DNS detected! IPs: {self.wildcard_ips}")
         else:
             logger.debug("No wildcard DNS detected.")
