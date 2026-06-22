@@ -1,0 +1,13 @@
+# BetaSub Configuration File
+# Add your API keys here for premium OSINT sources.
+# If an API key is missing or invalid, BetaSub will simply skip that premium source.
+
+api_keys:
+  # SecurityTrails requires a free API key from https://securitytrails.com/
+  securitytrails: "YOUR_API_KEY_HERE"
+  
+  # Shodan requires an API key from https://account.shodan.io/
+  shodan: "YOUR_API_KEY_HERE"
+  
+  # Chaos by ProjectDiscovery requires an API key
+  chaos: "YOUR_API_KEY_HERE"
