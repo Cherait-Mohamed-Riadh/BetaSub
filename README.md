@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>BetaSub v4.0 Enterprise Edition</h1>
+  <h1>BetaSub v4.0 </h1>
   <p><b>Advanced Asynchronous Passive Subdomain Enumeration, Active Brute-Forcing & Comprehensive Attack Surface Management Framework</b></p>
   <p><i>Developed for Red Teams, Penetration Testers, and Enterprise Security Auditing</i></p>
 
